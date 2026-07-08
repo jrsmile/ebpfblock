@@ -1,0 +1,43 @@
+[Unit]
+Description=ebpfblock file protection daemon
+After=local-fs.target systemd-sysctl.service
+Wants=local-fs.target
+# Never stop restarting the daemon (rate-limit disabled).
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/ebpfblock start --config /etc/ebpfblock.ini
+
+# Keep the daemon running no matter what.
+Restart=always
+RestartSec=1
+
+# Pre-raise the memlock limit so the daemon never needs CAP_SYS_RESOURCE to do
+# it itself (harmless on kernels that use cgroup BPF memory accounting).
+LimitMEMLOCK=infinity
+
+# Only the capabilities BPF LSM loading actually needs.
+AmbientCapabilities=CAP_BPF CAP_MAC_ADMIN CAP_SYS_ADMIN CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
+CapabilityBoundingSet=CAP_BPF CAP_MAC_ADMIN CAP_SYS_ADMIN CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
+
+# Sandbox hardening. NoNewPrivileges and MemoryDenyWriteExecute are deliberately
+# left off because loading and JITing eBPF programs requires them.
+NoNewPrivileges=false
+MemoryDenyWriteExecute=false
+ProtectSystem=strict
+ReadWritePaths=/etc/ebpfblock.ini /run/ebpfblock /sys/fs/bpf
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+# Allow the syscalls needed to load/attach eBPF. The @bpf group is not present on
+# all systemd versions, so bpf() and perf_event_open() are listed explicitly.
+SystemCallFilter=@system-service bpf perf_event_open
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target
